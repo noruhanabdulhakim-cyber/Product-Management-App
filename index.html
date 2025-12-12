@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Product Management App</title>
+  <style>
+    :root{
+      --bg:#f7fafc;
+      --card:#ffffff;
+      --muted:#6b7280;
+      --accent:#2563eb;
+      --danger:#ef4444;
+      --success:#16a34a;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+
+    body{
+      margin:0;
+      padding:32px;
+      background:linear-gradient(180deg,#eef2ff 0%,var(--bg) 100%);
+      color:#0f172a;
+    }
+
+    .container{
+      max-width:900px;
+      margin:0 auto;
+    }
+
+    header{
+      margin-bottom:18px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+    }
+
+    h1{
+      font-size:20px;
+      margin:0;
+    }
+
+    .card{
+      background:var(--card);
+      border-radius:12px;
+      padding:18px;
+      box-shadow:0 6px 18px rgba(15,23,42,0.06);
+    }
+
+    form{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      margin-bottom:12px;
+    }
+
+    input[type="text"]{
+      flex:1;
+      padding:10px 12px;
+      border-radius:8px;
+      border:1px solid #e6e9ef;
+      font-size:14px;
+    }
+
+    button{
+      padding:10px 14px;
+      border-radius:8px;
+      border:0;
+      cursor:pointer;
+      font-weight:600;
+      font-size:14px;
+    }
+
+    button.primary{
+      background:var(--accent);
+      color:#fff;
+    }
+
+    button.danger{
+      background:var(--danger);
+      color:#fff;
+    }
+
+    button.ghost{
+      background:transparent;
+      color:var(--accent);
+      border:1px solid rgba(37,99,235,0.12);
+    }
+
+    table{
+      width:100%;
+      border-collapse:collapse;
+      margin-top:12px;
+      font-size:14px;
+    }
+
+    th, td{
+      text-align:left;
+      padding:10px 12px;
+      border-bottom:1px solid #f1f5f9;
+    }
+
+    th{
+      color:var(--muted);
+      font-weight:600;
+      font-size:13px;
+    }
+
+    .row-actions{
+      display:flex;
+      gap:8px;
+      justify-content:flex-end;
+    }
+
+    .note{
+      color:var(--muted);
+      font-size:13px;
+      margin-top:8px;
+    }
+
+    .message{
+      margin-top:10px;
+      padding:10px 12px;
+      border-radius:8px;
+    }
+
+    .msg-error{ background:#fff5f5; color:var(--danger); border:1px solid rgba(239,68,68,0.06);}
+    .msg-success{ background:#f6fffa; color:var(--success); border:1px solid rgba(22,163,74,0.06); }
+
+    @media (max-width:640px){
+      form{flex-direction:column; align-items:stretch;}
+      .row-actions{justify-content:flex-start;}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Product Management App</h1>
+      <div class="note">Connected table: <strong>products (id serial, name text NOT NULL)</strong></div>
+    </header>
+
+    <div class="card" id="app">
+      <form id="product-form">
+        <input id="product-name" type="text" placeholder="Enter product name" autocomplete="off" />
+        <button class="primary" id="add-btn" type="submit">Add Product</button>
+      </form>
+
+      <div id="messages"></div>
+
+      <div id="products-area">
+        <table id="products-table" aria-live="polite">
+          <thead>
+            <tr>
+              <th style="width:60%;">Product Name</th>
+              <th style="width:40%; text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="products-body">
+            <!-- rows injected here -->
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">Notes: Use the form above to add. Edit will prompt for a new name. Delete will remove the item from the database.</div>
+    </div>
+  </div>
+
+  <!-- Supabase JS (UMD build) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/dist/umd/supabase.js"></script>
+
+  <script>
+    // -------------- Supabase connection (replace with your values) ----------------
+    // The user requested this exact structure:
+    const { createClient } = supabase;
+    const supabaseUrl = 'https://yunzanholazpbiufxyuh.supabase.co';  // Replace with your Supabase URL
+    const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl1bnphbmhvbGF6cGJpdWZ4eXVoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU1NTM1NjUsImV4cCI6MjA4MTEyOTU2NX0.BvKQL_fjJSgZQWffDEuzEeCMZ5Pxa55mrtVQrhblI4w';  // Replace with your Supabase Key
+    const supabaseClient = createClient(supabaseUrl, supabaseKey);
+    // --------------------------------------------------------------------------------
+
+    // DOM elements
+    const productForm = document.getElementById('product-form');
+    const productNameInput = document.getElementById('product-name');
+    const productsBody = document.getElementById('products-body');
+    const messages = document.getElementById('messages');
+
+    // Utility: show messages
+    function showMessage(text, type='success', timeout=3000){
+      messages.innerHTML = '';
+      const div = document.createElement('div');
+      div.className = 'message ' + (type === 'error' ? 'msg-error' : 'msg-success');
+      div.textContent = text;
+      messages.appendChild(div);
+      if (timeout){
+        setTimeout(()=> {
+          if (messages.contains(div)) messages.removeChild(div);
+        }, timeout);
+      }
+    }
+
+    // Fetch and render products
+    async function fetchProducts(){
+      try {
+        const { data, error } = await supabaseClient
+          .from('products')
+          .select('*')
+          .order('id', { ascending: true });
+
+        if (error) throw error;
+        renderProducts(data || []);
+      } catch (err) {
+        console.error('Fetch error', err);
+        showMessage('Failed to fetch products: ' + (err.message || err), 'error', 5000);
+      }
+    }
+
+    // Render rows
+    function renderProducts(items){
+      productsBody.innerHTML = '';
+      if (!items.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 2;
+        td.style.textAlign = 'center';
+        td.style.padding = '18px';
+        td.style.color = '#64748b';
+        td.textContent = 'No products yet.';
+        tr.appendChild(td);
+        productsBody.appendChild(tr);
+        return;
+      }
+
+      items.forEach(item => {
+        const tr = document.createElement('tr');
+
+        const nameTd = document.createElement('td');
+        nameTd.textContent = item.name;
+        tr.appendChild(nameTd);
+
+        const actionsTd = document.createElement('td');
+        actionsTd.style.textAlign = 'right';
+
+        const container = document.createElement('div');
+        container.className = 'row-actions';
+
+        // Edit button
+        const editBtn = document.createElement('button');
+        editBtn.className = 'ghost';
+        editBtn.type = 'button';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', () => onEdit(item));
+        container.appendChild(editBtn);
+
+        // Delete button
+        const delBtn = document.createElement('button');
+        delBtn.className = 'danger';
+        delBtn.type = 'button';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => onDelete(item));
+        container.appendChild(delBtn);
+
+        actionsTd.appendChild(container);
+        tr.appendChild(actionsTd);
+
+        productsBody.appendChild(tr);
+      });
+    }
+
+    // Add product
+    async function addProduct(name){
+      if (!name || !name.trim()) {
+        showMessage('Product name cannot be empty.', 'error');
+        return;
+      }
+      try {
+        const { data, error } = await supabaseClient
+          .from('products')
+          .insert([{ name: name.trim() }])
+          .select(); // return inserted row(s)
+
+        if (error) throw error;
+        showMessage('Product added successfully.');
+        productNameInput.value = '';
+        await fetchProducts();
+      } catch (err) {
+        console.error('Insert error', err);
+        showMessage('Failed to add product: ' + (err.message || err), 'error', 5000);
+      }
+    }
+
+    // Edit product (prompt for new name)
+    async function onEdit(item){
+      const newName = prompt('Enter new name for product:', item.name);
+      if (newName === null) return; // cancelled
+      if (!newName.trim()) {
+        showMessage('Name cannot be empty.', 'error');
+        return;
+      }
+      try {
+        const { data, error } = await supabaseClient
+          .from('products')
+          .update({ name: newName.trim() })
+          .eq('id', item.id)
+          .select();
+
+        if (error) throw error;
+        showMessage('Product updated.');
+        await fetchProducts();
+      } catch (err) {
+        console.error('Update error', err);
+        showMessage('Failed to update: ' + (err.message || err), 'error', 5000);
+      }
+    }
+
+    // Delete product (confirm)
+    async function onDelete(item){
+      const ok = confirm(`Are you sure you want to delete "${item.name}"?`);
+      if (!ok) return;
+      try {
+        const { data, error } = await supabaseClient
+          .from('products')
+          .delete()
+          .eq('id', item.id);
+
+        if (error) throw error;
+        showMessage('Product deleted.');
+        await fetchProducts();
+      } catch (err) {
+        console.error('Delete error', err);
+        showMessage('Failed to delete: ' + (err.message || err), 'error', 5000);
+      }
+    }
+
+    // Form submit
+    productForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = productNameInput.value;
+      addProduct(name);
+    });
+
+    // Initial load
+    (function init(){
+      // Basic check to encourage replacing placeholders
+      if (supabaseUrl.includes('your-supabase-url') || supabaseKey.includes('your-anon-key')) {
+        showMessage('Reminder: Replace supabaseUrl & supabaseKey with your real values in the script.', 'error', 8000);
+      }
+      fetchProducts();
+    })();
+  </script>
+</body>
+</html>
